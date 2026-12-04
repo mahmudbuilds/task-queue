@@ -24,5 +24,5 @@ export interface Job {
     type: string;
     payload: string;
     status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
-    create_at: string;
+    created_at: string;
 }
