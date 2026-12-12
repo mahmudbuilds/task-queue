@@ -14,7 +14,13 @@ db.run(`
     type TEXT NOT NULL,
     payload TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'PENDING',
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_retries INTEGER NOT NULL DEFAULT 0,
+    run_at INTEGER NOT NULL,
+    locked_until INTEGER,
+    last_error TEXT,
+    created_at INTEGER NOT NULL
     )
     `);
 
@@ -24,5 +30,10 @@ export interface Job {
   type: string;
   payload: string;
   status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
-  created_at: string;
+  attempts: number;
+  max_retries: number;
+  run_at: number;
+  locked_until: number | null;
+  last_error: string | null;
+  created_at: number;
 }

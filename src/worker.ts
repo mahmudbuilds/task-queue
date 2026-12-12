@@ -17,7 +17,7 @@ async function startWorker() {
     try {
       //1. Ask Broker for a job
       const res = await fetch(`${BROKER_URL}/jobs/claim`, { method: "POST" });
-      const { job } = (await res.json()) as { job: Job };
+      const { job } = (await res.json()) as { job: Job | null };
       if (job) {
         console.log(job);
         console.log(job.id);
