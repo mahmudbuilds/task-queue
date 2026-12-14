@@ -9,6 +9,18 @@ const handlers: Record<string, (payload: any) => Promise<void>> = {
     await Bun.sleep(2000);
     console.log(`Email sent to ${payload.to}`);
   },
+
+  async always_fails(payload) {
+    console.log("Running a doomed task...")
+    await Bun.sleep(500)
+    throw new Error("Database connection Refused!")
+  },
+
+  async slow_task(payload) {
+    console.log("Starting a slow 6-second task")
+    await Bun.sleep(6000)
+    console.log("Slow task finished!")
+  }
 };
 
 async function startWorker() {
@@ -34,17 +46,25 @@ async function startWorker() {
       console.log(`Claimed job ${job.id} (${job.type})`);
 
       //3. find the matching handler and run it
-      const handler = handlers[job.type];
-      if (!handler) {
-        throw new Error(`No handler registered for job type: ${job.type}`);
+      try {
+        const handler = handlers[job.type];
+        if (!handler) {
+          throw new Error(`No handler registered for job type: ${job.type}`);
+        }
+
+        const payload = JSON.parse(job.payload);
+        await handler(payload);
+
+        //4. Report success
+        await fetch(`${BROKER_URL}/jobs/${job.id}/complete`, { method: "POST" });
+        console.log(`Completed job ${job.id}`);
+      } catch (err) {
+        console.log("Error encountered while trying to handle the task", err)
+        // Report failure
+        await fetch(`${BROKER_URL}/jobs/${job.id}/fail`, {
+          method: "POST",
+        });
       }
-
-      const payload = JSON.parse(job.payload);
-      await handler(payload);
-
-      //4. Report success
-      await fetch(`${BROKER_URL}/jobs/${job.id}/complete`, { method: "POST" });
-      console.log(`Completed job ${job.id}`);
     } catch (err) {
       console.error("Worker error: ", err);
       await Bun.sleep(1000);
