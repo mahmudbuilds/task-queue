@@ -32,13 +32,13 @@ setInterval(() => {
   const now = Date.now();
   const stuckJobs = db
     .query<Job, [number]>(
-      `SELECT * FROM jobs WHERE status = "PENDING" AND locked_until < ?`
+      `SELECT * FROM jobs WHERE status = "RUNNING" AND locked_until < ?`
     )
     .all(now);
   for (const job of stuckJobs) {
     if (job.attempts <= job.max_retries) {
-      db.run(`UPDATE jobs SET status = "PENDING", locked_until = NULL attempts=? WHERE id=?`, [
-        (job.attempts += 1),
+      db.run(`UPDATE jobs SET status = "PENDING", locked_until = NULL, attempts=? WHERE id=?`, [
+        (job.attempts),
         job.id,
       ]);
 
