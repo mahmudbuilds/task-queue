@@ -24,28 +24,31 @@ const handlers: Record<string, (payload: any) => Promise<void>> = {
 };
 
 async function startWorker() {
-  console.log("Workers started. Waiting for jobs...");
+  console.log("Worker started. Waiting for jobs...");
   while (true) {
     try {
-      //1. Ask Broker for a job
+      // 1. Ask Broker for a job
       const res = await fetch(`${BROKER_URL}/jobs/claim`, { method: "POST" });
-      const { job } = (await res.json()) as { job: Job | null };
-      if (job) {
-        console.log(job);
-        console.log(job.id);
-        console.log(job.type);
+      if (!res.ok) {
+        console.error(`Failed to claim job: HTTP ${res.status}`);
+        await Bun.sleep(1000);
+        continue;
       }
 
-      // 2. If queue is empty, wait 1 second before checking again
+      const { job } = (await res.json()) as { job: Job | null };
 
+      // 2. If queue is empty, wait 1 second before checking again
       if (!job) {
         await Bun.sleep(1000);
         continue;
       }
 
-      console.log(`Claimed job ${job.id} (${job.type})`);
+      console.log(`Claimed job ${job.id} (${job.type}, attempt ${job.attempts})`);
 
-      //3. find the matching handler and run it
+      // 3. Find the matching handler and run it
+      let succeeded = false;
+      let jobError: unknown = null;
+
       try {
         const handler = handlers[job.type];
         if (!handler) {
@@ -54,16 +57,35 @@ async function startWorker() {
 
         const payload = JSON.parse(job.payload);
         await handler(payload);
-
-        //4. Report success
-        await fetch(`${BROKER_URL}/jobs/${job.id}/complete`, { method: "POST" });
-        console.log(`Completed job ${job.id}`);
+        succeeded = true;
       } catch (err) {
-        console.log("Error encountered while trying to handle the task", err)
-        // Report failure
-        await fetch(`${BROKER_URL}/jobs/${job.id}/fail`, {
+        jobError = err;
+      }
+
+      // 4. Report outcome outside the handler try/catch
+      if (succeeded) {
+        const completeRes = await fetch(`${BROKER_URL}/jobs/${job.id}/complete`, {
           method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ attempts: job.attempts }),
         });
+        if (!completeRes.ok) {
+          console.error(`Failed to mark job ${job.id} complete: HTTP ${completeRes.status}`);
+        } else {
+          console.log(`Completed job ${job.id}`);
+        }
+      } else {
+        console.error("Error encountered while trying to handle the task", jobError);
+        const errorMessage =
+          jobError instanceof Error ? jobError.message : String(jobError);
+        const failRes = await fetch(`${BROKER_URL}/jobs/${job.id}/fail`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ error: errorMessage, attempts: job.attempts }),
+        });
+        if (!failRes.ok) {
+          console.error(`Failed to report failure for job ${job.id}: HTTP ${failRes.status}`);
+        }
       }
     } catch (err) {
       console.error("Worker error: ", err);
