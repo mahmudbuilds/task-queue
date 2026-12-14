@@ -32,7 +32,7 @@ setInterval(() => {
   const now = Date.now();
   const stuckJobs = db
     .query<Job, [number]>(
-      `SELECT * FROM JOBS WHERE status = "PENDING", locked_until < ?`,
+      `SELECT * FROM jobs WHERE status = "PENDING" AND locked_until < ?`
     )
     .all(now);
   for (const job of stuckJobs) {
